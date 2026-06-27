@@ -1,0 +1,62 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: Text-Based Editing
+description: Descript-style word removal and transcript-driven editing in Palmier Pro.
+---
+
+# Text-Based Editing
+
+Palmier Pro supports **Descript-style text-based editing**: read the transcript, pick the words to cut, and the editor removes them with frame-perfect precision, closing all gaps automatically.
+
+## The workflow
+
+<Steps>
+  <Step title="Get the transcript">
+    Call `get_transcript` to get the spoken words of the current timeline. Each word has an **index**, text, and project-frame timestamps.
+  </Step>
+
+  <Step title="Read it as prose">
+    Scan the transcript for filler words ("um", "uh", "like"), flubbed sentences, or dead air. Note the indices of words to remove.
+  </Step>
+
+  <Step title="Remove words">
+    Call `remove_words` with the indices. Palmier resolves them to frames, removes surrounding pauses, merges adjacent cuts, cuts linked A/V partners, and closes gaps. One undoable action.
+  </Step>
+</Steps>
+
+## Tools comparison
+
+| Tool | Best for | Works with |
+|---|---|---|
+| `remove_words` | Anything you can point at in the transcript | Word indices from `get_transcript` |
+| `ripple_delete_ranges` | Non-word-aligned spans (visual-only gaps) | Frame ranges or seconds |
+
+## Cut aggressiveness
+
+Control how much silence remains between surviving words:
+
+- **`tight`**: butts words close together. Snappy, but can feel clipped.
+- **`balanced`** (default): natural beat between words.
+- **`loose`**: leaves more breathing room.
+
+## Auto-captioning
+
+For captioning spoken audio, use `add_captions` instead of manually placing text. It transcribes on-device and places styled caption clips on a new track, matching the editor's Captions tab.
+
+```json
+{
+  "language": "en",
+  "fontName": "Helvetica-Bold",
+  "fontSize": 48,
+  "centerY": 0.9,
+  "textCase": "auto"
+}
+```
+
+## Adding text overlays
+
+For titles, lower-thirds, and bespoke text, use `add_texts`:
+
+- Transform uses **0–1 normalized canvas coords**: `(0.5, 0.5)` is center, `(0.5, 0.1)` is top-center
+- Omit transform for center + auto-fit
+- Pass only `centerX`/`centerY` for repositioning with auto-fit size

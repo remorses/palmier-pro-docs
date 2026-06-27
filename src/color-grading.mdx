@@ -1,0 +1,85 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: Color Grading
+description: Color correction and grading tools in Palmier Pro.
+---
+
+# Color Grading
+
+Palmier Pro includes a full color grading pipeline accessible through the `apply_color` and `inspect_color` tools. Changes **merge** with the clip's existing grade; pass `reset: true` to start from neutral.
+
+## Grading workflow
+
+The recommended loop:
+
+1. `apply_color` with your initial adjustments
+2. `inspect_color` with a reference image to measure the gap
+3. Read the gap metrics and hints
+4. Adjust and repeat until the gap is small
+
+## Primary controls
+
+| Control | Range | Description |
+|---|---|---|
+| `exposure` | -3 to 3 EV | Overall brightness |
+| `contrast` | 0.5 to 1.5 | Tonal contrast (1 = neutral) |
+| `saturation` | 0 to 2 | Color intensity (1 = neutral) |
+| `vibrance` | -1 to 1 | Smart saturation (protects skin tones) |
+| `temperature` | 2000–11000 K | Higher = warmer, lower = cooler |
+| `tint` | -100 to 100 | Green (+) / magenta (-) balance |
+
+## Tonal controls
+
+Fine-tune specific tonal ranges:
+
+- **`highlights`** / **`shadows`**: -1 to 1. Recover or lift.
+- **`blacks`** / **`whites`**: -1 to 1. Set black/white points.
+
+## Color wheels
+
+Push color into specific tonal zones using hue + amount:
+
+- **Shadows**: `shadowsHue` (0–360°) + `shadowsAmount` (0–1) + `shadowsLum` (-0.5–0.5)
+- **Midtones**: `midsHue` + `midsAmount` + `midsGamma` (0.5–2)
+- **Highlights**: `highsHue` + `highsAmount` + `highsGain` (0.5–1.5)
+
+Hue reference: 0° red, 30° orange, 60° yellow, 120° green, 180° cyan, 240° blue, 300° magenta.
+
+## Curves
+
+Precise tone shaping with control points `[x, y]` in 0–1 (input → output):
+
+- **`masterCurve`**: luma tone curve (preserves chroma)
+- **`redCurve`** / **`greenCurve`** / **`blueCurve`**: per-channel curves for tone-selective color correction
+
+## Hue curves
+
+Resolve-style secondary correction. Target a source hue region and shift its hue, saturation, or lightness without a mask:
+
+```json
+{
+  "hueCurves": {
+    "targets": [
+      { "targetHue": 30, "satScale": 1.3 },
+      { "targetHue": 120, "satScale": 0.6 }
+    ]
+  }
+}
+```
+
+## LUT
+
+Apply a `.cube` 3D LUT on top of the primary grade:
+
+```json
+{
+  "lut": {
+    "path": "~/Downloads/FilmLook.cube",
+    "strength": 0.7
+  }
+}
+```
+
+## Effects (non-color)
+
+For blur, sharpen, stylize, and keying effects, use `apply_effect` instead. Effects merge by type and render in a fixed canonical order.

@@ -1,0 +1,633 @@
+{
+  "name": "palmier-pro",
+  "description": "Palmier Pro MCP Server — AI video editor tools for timeline editing, media generation, color grading, and project management.",
+  "tools": [
+    {
+      "name": "get_timeline",
+      "description": "Always call at the start of a session. Returns project settings (fps, resolution, totalFrames), track list with types and order, all clips with their frames and properties, and canGenerate (if false, generation/upscale tools will fail). The clipId/trackId values here are what every other tool accepts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "startFrame": { "type": "integer", "description": "Optional. Window start (inclusive); only clips intersecting [startFrame, endFrame) are returned." },
+          "endFrame": { "type": "integer", "description": "Optional. Window end (exclusive)." }
+        }
+      }
+    },
+    {
+      "name": "get_media",
+      "description": "Call before referencing any asset. Every mediaRef/reference ID in other tools comes from the IDs returned here. Also exposes generationStatus (generating | downloading | failed | none) for async-generated and -imported assets.",
+      "inputSchema": { "type": "object" }
+    },
+    {
+      "name": "inspect_media",
+      "description": "Look at a media asset before referencing or editing it. Images: the image plus dimensions and EXIF. Video: sample frames plus a transcription of the audio track. Audio: transcription. Lottie: frames sampled evenly across the animation. Transcription is sentence-level segments — [text, start, end] tuples, capped at 400.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mediaRef": { "type": "string", "description": "Asset ID from get_media." },
+          "clipId": { "type": "string", "description": "Optional. A clip referencing this mediaRef; transcript times come back as project frames for that clip." },
+          "maxFrames": { "type": "integer", "description": "Video and Lottie. Sample frame count (default 6, max 12)." },
+          "startSeconds": { "type": "number", "description": "Video/audio. Source-time window start." },
+          "endSeconds": { "type": "number", "description": "Video/audio. Window end (default: asset duration)." },
+          "wordTimestamps": { "type": "boolean", "description": "Video/audio. Add word-level [text, start, end] tuples." },
+          "overview": { "type": "boolean", "description": "Video only. One storyboard grid of visually distinct, timestamped moments." },
+          "language": { "type": "string", "description": "Optional BCP-47 language tag of the spoken audio (e.g. 'es', 'fr', 'ja')." }
+        },
+        "required": ["mediaRef"]
+      }
+    },
+    {
+      "name": "get_transcript",
+      "description": "Returns the spoken transcript of the current timeline in project frames — the post-edit caption track in one call. Walks every audio/video clip on the timeline, maps each word through that clip's trim/speed/position, and concatenates in timeline order. Deleted ranges are gone by construction.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "startFrame": { "type": "integer", "description": "Optional. Only return words ending after this project frame." },
+          "endFrame": { "type": "integer", "description": "Optional. Only return words starting before this project frame." },
+          "clipId": { "type": "string", "description": "Scope the transcript to a single clip." },
+          "language": { "type": "string", "description": "Optional BCP-47 language tag of the spoken audio." }
+        }
+      }
+    },
+    {
+      "name": "inspect_timeline",
+      "description": "See the composited timeline — what the user actually sees in the preview at a given frame. All video tracks stacked with their transforms, opacity, crop, and keyframes applied, plus text and caption overlays baked in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "startFrame": { "type": "integer", "description": "Project frame to render (default 0)." },
+          "endFrame": { "type": "integer", "description": "Optional. Sample maxFrames evenly across [startFrame, endFrame)." },
+          "maxFrames": { "type": "integer", "description": "Frames to sample when endFrame is set (default 6, max 12)." }
+        }
+      }
+    },
+    {
+      "name": "search_media",
+      "description": "Search the media library by content: what's on screen (visual) and what's said (spoken). Visual matching is semantic and on-device. Spoken matching layers exact keywords over on-device semantic matching.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "What to find. Visual: a caption-style scene description. Spoken: the words to match." },
+          "scope": { "type": "string", "enum": ["visual", "spoken", "both"], "description": "Optional. Default both." },
+          "mediaRef": { "type": "string", "description": "Optional. Restrict the search to one asset." },
+          "limit": { "type": "integer", "description": "Optional. Max hits per group (default 10, max 50)." }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "add_clips",
+      "description": "Places one or more media assets on the timeline as a single undoable action. Each entry's asset type must be compatible with its target track. When a video asset with audio is placed on a video track, a linked audio clip is automatically created.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "description": "Clips to add.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mediaRef": { "type": "string", "description": "ID of the media asset from get_media" },
+                "trackIndex": { "type": "integer", "description": "Optional. Track index (0-based)." },
+                "startFrame": { "type": "integer", "description": "Timeline frame position." },
+                "durationFrames": { "type": "integer", "description": "Clip length on the timeline, in project frames." },
+                "trimStartFrame": { "type": "integer", "description": "Optional. Frames skipped from the START of the source media." },
+                "trimEndFrame": { "type": "integer", "description": "Optional. Frames trimmed off the END of the source media." }
+              },
+              "required": ["mediaRef", "startFrame", "durationFrames"]
+            }
+          }
+        },
+        "required": ["entries"]
+      }
+    },
+    {
+      "name": "insert_clips",
+      "description": "Inserts one or more media assets at a single point and RIPPLES: every clip at or after atFrame is pushed right to open a gap, so nothing is overwritten. Non-destructive counterpart to add_clips.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "trackIndex": { "type": "integer", "description": "Track index (0-based) to insert into and ripple." },
+          "atFrame": { "type": "integer", "description": "Timeline frame where insertion begins." },
+          "entries": {
+            "type": "array",
+            "description": "Clips to insert, placed sequentially from atFrame.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mediaRef": { "type": "string", "description": "ID of the media asset from get_media." },
+                "durationFrames": { "type": "integer", "description": "Optional. Timeline length in project frames." },
+                "trimStartFrame": { "type": "integer", "description": "Optional. Source offset in project frames." },
+                "trimEndFrame": { "type": "integer", "description": "Optional. Frames trimmed off the end." }
+              },
+              "required": ["mediaRef"]
+            }
+          }
+        },
+        "required": ["trackIndex", "atFrame", "entries"]
+      }
+    },
+    {
+      "name": "remove_clips",
+      "description": "Removes one or more clips by ID as a single undoable action. Any clip that belongs to a link group takes its whole group with it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clipIds": { "type": "array", "description": "Clip IDs to remove.", "items": { "type": "string" } }
+        },
+        "required": ["clipIds"]
+      }
+    },
+    {
+      "name": "remove_tracks",
+      "description": "Removes whole tracks and every clip on them in one undoable action. Linked partners on other tracks are not removed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "trackIndexes": { "type": "array", "items": { "type": "integer" }, "description": "Track indexes (0-based) to remove." }
+        },
+        "required": ["trackIndexes"]
+      }
+    },
+    {
+      "name": "move_clips",
+      "description": "Moves one or more clips to a new track and/or frame position. Linked partners follow the named clip.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "moves": {
+            "type": "array",
+            "description": "Per-clip move requests.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clipId": { "type": "string", "description": "The clip ID to move." },
+                "toTrack": { "type": "integer", "description": "Destination track index. Omit to keep current." },
+                "toFrame": { "type": "integer", "description": "Destination start frame. Omit to keep current." }
+              },
+              "required": ["clipId"]
+            }
+          }
+        },
+        "required": ["moves"]
+      }
+    },
+    {
+      "name": "set_clip_properties",
+      "description": "Apply the same property values to one or more clips in a single undoable action. Supports durationFrames, trimStartFrame, trimEndFrame, speed, volume, opacity, transform, and text clip properties (content, fontName, fontSize, color, alignment).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clipIds": { "type": "array", "description": "Clip IDs to update.", "items": { "type": "string" } },
+          "durationFrames": { "type": "integer", "description": "New duration in frames." },
+          "trimStartFrame": { "type": "integer", "description": "Source offset from start." },
+          "trimEndFrame": { "type": "integer", "description": "Source offset from end." },
+          "speed": { "type": "number", "description": "Playback speed multiplier (default 1.0)." },
+          "volume": { "type": "number", "description": "Volume 0.0-1.0." },
+          "opacity": { "type": "number", "description": "Opacity 0.0-1.0." },
+          "transform": {
+            "type": "object",
+            "description": "Partial transform (centerX, centerY, width, height, flipHorizontal, flipVertical).",
+            "properties": {
+              "centerX": { "type": "number" },
+              "centerY": { "type": "number" },
+              "width": { "type": "number" },
+              "height": { "type": "number" },
+              "flipHorizontal": { "type": "boolean" },
+              "flipVertical": { "type": "boolean" }
+            }
+          },
+          "content": { "type": "string", "description": "Text clips only. New text content." },
+          "fontName": { "type": "string", "description": "Text clips only. Font name." },
+          "fontSize": { "type": "number", "description": "Text clips only. Font size in canvas points." },
+          "color": { "type": "string", "description": "Text clips only. Hex color." },
+          "alignment": { "type": "string", "enum": ["left", "center", "right"], "description": "Text clips only." }
+        },
+        "required": ["clipIds"]
+      }
+    },
+    {
+      "name": "set_keyframes",
+      "description": "Set animated keyframes on one property of one clip. Replaces the existing keyframe track for that property. Supported properties: volume, opacity, rotation, position, scale, crop.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clipId": { "type": "string", "description": "The clip ID." },
+          "property": { "type": "string", "enum": ["volume", "opacity", "rotation", "position", "scale", "crop"], "description": "Which property's keyframe track to set." },
+          "keyframes": { "type": "array", "description": "Replacement keyframe rows. Empty array clears the track.", "items": { "type": "array" } }
+        },
+        "required": ["clipId", "property", "keyframes"]
+      }
+    },
+    {
+      "name": "split_clips",
+      "description": "Splits clips into two at one or more cut points, all in a single undoable action. A split only inserts a boundary — no trimming or moving.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "splits": {
+            "type": "array",
+            "description": "Explicit cuts. Each item is {clipId, atFrame}.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "clipId": { "type": "string" },
+                "atFrame": { "type": "integer" }
+              },
+              "required": ["clipId", "atFrame"]
+            }
+          },
+          "trackIndex": { "type": "integer", "description": "Track to cut (use with 'frames')." },
+          "frames": { "type": "array", "description": "Project frames to cut on trackIndex.", "items": { "type": "integer" } }
+        }
+      }
+    },
+    {
+      "name": "ripple_delete_ranges",
+      "description": "Cuts one or more ranges out and closes the gaps in one undoable action. The fast path for filler-word/dead-air removal. Two modes: trackIndex (preferred for transcript-driven cuts) or clipId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "trackIndex": { "type": "integer", "description": "Cut project-frame ranges on this track." },
+          "clipId": { "type": "string", "description": "Cut ranges within this single clip only." },
+          "ranges": { "type": "array", "description": "Ranges to remove, each a [start, end] pair.", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 } },
+          "units": { "type": "string", "enum": ["seconds", "frames"], "description": "Interpretation of range values. Default 'frames'." }
+        },
+        "required": ["ranges"]
+      }
+    },
+    {
+      "name": "remove_words",
+      "description": "Cut speech by the word, Descript-style — the primary tool for text-based editing. You name which words to remove by their get_transcript index; this resolves them to frames, removes surrounding pauses, merges adjacent removals, cuts linked A/V partners, and closes gaps.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "words": { "type": "array", "description": "Words to remove by their get_transcript index. Each element is either a single index or an inclusive [startIndex, endIndex] span.", "items": {} },
+          "cutAggressiveness": { "type": "string", "enum": ["tight", "balanced", "loose"], "description": "How much silence to leave between words. Default 'balanced'." },
+          "language": { "type": "string", "description": "BCP-47 language tag. Must match the get_transcript call." }
+        },
+        "required": ["words"]
+      }
+    },
+    {
+      "name": "sync_audio",
+      "description": "Align one or more clips to a reference clip by cross-correlating audio and shifting targets on the timeline. Useful for dual-system sound or multicam.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "referenceClipId": { "type": "string", "description": "Clip the others align to. Stays put." },
+          "targetClipId": { "type": "string", "description": "Single clip to align." },
+          "targetClipIds": { "type": "array", "items": { "type": "string" }, "description": "Clips to align with the reference." },
+          "searchWindowSeconds": { "type": "number", "description": "Max ± offset to search in seconds (default 30)." },
+          "minConfidence": { "type": "number", "description": "Minimum correlation confidence 0–1 (default 0.5)." }
+        },
+        "required": ["referenceClipId"]
+      }
+    },
+    {
+      "name": "undo",
+      "description": "Reverts the assistant's most recent timeline edit as one step. Only undoes edits the assistant made this session, most-recent-first.",
+      "inputSchema": { "type": "object" }
+    },
+    {
+      "name": "add_texts",
+      "description": "Adds one or more text clips (titles, captions, lower-thirds) in a single undoable action. Text renders as an overlay on top of visual media. Transform uses 0–1 normalized canvas coords.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "description": "Text clips to add.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "trackIndex": { "type": "integer", "description": "Optional. Track index (0-based)." },
+                "startFrame": { "type": "integer", "description": "Frame position to place the clip." },
+                "durationFrames": { "type": "integer", "description": "Duration in frames (>= 1)." },
+                "content": { "type": "string", "description": "Text to display." },
+                "transform": {
+                  "type": "object",
+                  "properties": {
+                    "centerX": { "type": "number" },
+                    "centerY": { "type": "number" },
+                    "width": { "type": "number" },
+                    "height": { "type": "number" }
+                  }
+                },
+                "fontName": { "type": "string", "description": "Font PostScript or family name. Default 'Helvetica-Bold'." },
+                "fontSize": { "type": "number", "description": "Font size in canvas points (default 96)." },
+                "color": { "type": "string", "description": "Hex '#RRGGBB' or '#RRGGBBAA' (default '#FFFFFF')." },
+                "alignment": { "type": "string", "enum": ["left", "center", "right"] }
+              },
+              "required": ["startFrame", "durationFrames", "content"]
+            }
+          }
+        },
+        "required": ["entries"]
+      }
+    },
+    {
+      "name": "add_captions",
+      "description": "Auto-caption spoken audio: transcribes on-device and places styled caption clips on a new track. Prefer this over hand-placing add_texts from a transcript.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clipIds": { "type": "array", "items": { "type": "string" }, "description": "Optional. Audio/video clips to caption." },
+          "language": { "type": "string", "description": "Optional BCP-47 language of the speech." },
+          "fontName": { "type": "string", "description": "Optional font name (default 'Helvetica-Bold')." },
+          "fontSize": { "type": "number", "description": "Optional font size in canvas points (default 48)." },
+          "color": { "type": "string", "description": "Optional hex color (default white)." },
+          "centerX": { "type": "number", "description": "Optional horizontal center 0–1 (default 0.5)." },
+          "centerY": { "type": "number", "description": "Optional vertical center 0–1 (default 0.9)." },
+          "textCase": { "type": "string", "enum": ["auto", "upper", "lower"], "description": "Optional letter case (default auto)." },
+          "censorProfanity": { "type": "boolean", "description": "Optional. Mask profanity (default false)." }
+        }
+      }
+    },
+    {
+      "name": "export_project",
+      "description": "Exports from the current project. Modes: video (H.264, H.265, ProRes), xml (Premiere Pro), fcpxml (DaVinci Resolve / Final Cut Pro), palmier (self-contained project package).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string", "enum": ["video", "xml", "fcpxml", "palmier"], "description": "Optional. Default video." },
+          "codec": { "type": "string", "enum": ["H.264", "H.265", "ProRes"], "description": "Video mode only. Default H.264." },
+          "resolution": { "type": "string", "enum": ["720p", "1080p", "2K", "4K", "Match Timeline"], "description": "Video mode only. Default Match Timeline." },
+          "outputPath": { "type": "string", "description": "Optional. Absolute destination path." },
+          "overwrite": { "type": "boolean", "description": "Optional. Default true." }
+        }
+      }
+    },
+    {
+      "name": "generate_video",
+      "description": "Starts an async AI video generation. Returns a placeholder asset ID immediately; generation runs in the background. Costs real money and is not undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "description": "Text description of the video to generate." },
+          "name": { "type": "string", "description": "Display name for the asset." },
+          "model": { "type": "string", "description": "Model ID (e.g. 'veo3.1-fast'). Use list_models." },
+          "duration": { "type": "integer", "description": "Duration in seconds." },
+          "aspectRatio": { "type": "string", "description": "Aspect ratio (e.g. '16:9')." },
+          "resolution": { "type": "string", "description": "Resolution (e.g. '1080p')." },
+          "startFrameMediaRef": { "type": "string", "description": "Media asset ID for the first frame." },
+          "endFrameMediaRef": { "type": "string", "description": "Media asset ID for the last frame." },
+          "sourceVideoMediaRef": { "type": "string", "description": "Source video for video-to-video edit." },
+          "sourceClipId": { "type": "string", "description": "Optional. Clip id for trimmed source." },
+          "referenceImageMediaRefs": { "type": "array", "items": { "type": "string" }, "description": "Reference image asset IDs." },
+          "referenceVideoMediaRefs": { "type": "array", "items": { "type": "string" }, "description": "Reference video asset IDs (Seedance only)." },
+          "referenceAudioMediaRefs": { "type": "array", "items": { "type": "string" }, "description": "Reference audio asset IDs (Seedance only)." },
+          "folderId": { "type": "string", "description": "Optional. Folder id for the result." }
+        },
+        "required": ["prompt"]
+      }
+    },
+    {
+      "name": "generate_image",
+      "description": "Starts an async AI image generation. Returns a placeholder asset ID immediately; generation runs in the background. Costs real money and is not undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "description": "Text description of the image to generate." },
+          "name": { "type": "string", "description": "Display name for the asset." },
+          "model": { "type": "string", "description": "Model ID (e.g. 'nano-banana-pro')." },
+          "aspectRatio": { "type": "string", "description": "Aspect ratio (e.g. '16:9')." },
+          "resolution": { "type": "string", "description": "Resolution (e.g. '4K')." },
+          "quality": { "type": "string", "description": "Image quality (e.g. 'high')." },
+          "referenceMediaRefs": { "type": "array", "items": { "type": "string" }, "description": "Reference images." },
+          "folderId": { "type": "string", "description": "Optional. Folder id for the result." }
+        },
+        "required": ["prompt"]
+      }
+    },
+    {
+      "name": "generate_audio",
+      "description": "Starts an async AI audio generation: text-to-speech, text-to-music, or video-to-music. Returns a placeholder asset ID immediately. Costs real money and is not undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "description": "Required for TTS and text-to-music. Optional for video-to-music." },
+          "name": { "type": "string", "description": "Display name for the asset." },
+          "model": { "type": "string", "description": "Model ID. Use list_models with type='audio'." },
+          "voice": { "type": "string", "description": "TTS only. Voice preset name." },
+          "lyrics": { "type": "string", "description": "MiniMax Music only. Lyrics with section tags." },
+          "styleInstructions": { "type": "string", "description": "Gemini TTS only. Delivery instructions." },
+          "instrumental": { "type": "boolean", "description": "Music models only. true = no vocals." },
+          "duration": { "type": "integer", "description": "Length in seconds." },
+          "videoSourceStartFrame": { "type": "integer", "description": "Video-to-audio models. Start frame." },
+          "videoSourceEndFrame": { "type": "integer", "description": "Video-to-audio models. End frame." },
+          "videoSourceMediaRef": { "type": "string", "description": "Video-to-audio models. Video asset." },
+          "folderId": { "type": "string", "description": "Optional. Folder id for the result." }
+        }
+      }
+    },
+    {
+      "name": "upscale_media",
+      "description": "Upscales an existing video or image asset to higher resolution using an AI upscaler. Returns a placeholder asset ID immediately. Costs real money and is not undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mediaRef": { "type": "string", "description": "ID of the asset to upscale." },
+          "model": { "type": "string", "description": "Upscaler model ID." },
+          "sourceClipId": { "type": "string", "description": "Optional. Clip id for trimmed source." }
+        },
+        "required": ["mediaRef"]
+      }
+    },
+    {
+      "name": "import_media",
+      "description": "Imports external media into the project's library. Accepts URL (HTTPS, max 1 GB), local path (file or directory), or base64 bytes (max ~15 MB). Supported: video (mov, mp4, m4v), audio (mp3, wav, aac, m4a, aiff, flac), image (png, jpg, jpeg, tiff, heic).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "description": "Exactly one of url, path, or bytes must be set.",
+            "properties": {
+              "url": { "type": "string", "description": "HTTPS URL." },
+              "path": { "type": "string", "description": "Absolute local file or directory path." },
+              "bytes": { "type": "string", "description": "Base64-encoded media data." },
+              "mimeType": { "type": "string", "description": "Required when bytes is set. Optional override for url." }
+            }
+          },
+          "name": { "type": "string", "description": "Display name in the library." },
+          "folderId": { "type": "string", "description": "Optional. Folder id for the result." }
+        },
+        "required": ["source"]
+      }
+    },
+    {
+      "name": "list_folders",
+      "description": "Lists every folder in the media panel as {id, name, parentFolderId}. Folders are nested (parentFolderId is nil for top-level).",
+      "inputSchema": { "type": "object" }
+    },
+    {
+      "name": "create_folder",
+      "description": "Creates folders in the media panel. Pass name/parentFolderId for one folder or entries for multiple. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Folder name." },
+          "parentFolderId": { "type": "string", "description": "Optional parent folder id." },
+          "entries": { "type": "array", "description": "Folders to create in one undoable action.", "items": { "type": "object", "properties": { "name": { "type": "string" }, "parentFolderId": { "type": "string" } }, "required": ["name"] } }
+        }
+      }
+    },
+    {
+      "name": "move_to_folder",
+      "description": "Moves media assets to folders. Omit folderId to move to root. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetIds": { "type": "array", "items": { "type": "string" }, "description": "Media asset ids to move." },
+          "folderId": { "type": "string", "description": "Destination folder id." },
+          "entries": { "type": "array", "description": "Move operations targeting different folders.", "items": { "type": "object", "properties": { "assetIds": { "type": "array", "items": { "type": "string" } }, "folderId": { "type": "string" } }, "required": ["assetIds"] } }
+        }
+      }
+    },
+    {
+      "name": "rename_media",
+      "description": "Renames media assets in the library. Pass mediaRef/name for one asset or entries for multiple. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mediaRef": { "type": "string", "description": "Media asset id." },
+          "name": { "type": "string", "description": "New display name." },
+          "entries": { "type": "array", "items": { "type": "object", "properties": { "mediaRef": { "type": "string" }, "name": { "type": "string" } }, "required": ["mediaRef", "name"] } }
+        }
+      }
+    },
+    {
+      "name": "rename_folder",
+      "description": "Renames folders in the media panel. Pass folderId/name for one or entries for multiple. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folderId": { "type": "string" },
+          "name": { "type": "string" },
+          "entries": { "type": "array", "items": { "type": "object", "properties": { "folderId": { "type": "string" }, "name": { "type": "string" } }, "required": ["folderId", "name"] } }
+        }
+      }
+    },
+    {
+      "name": "delete_media",
+      "description": "Deletes media assets from the library. Any clips referencing them are removed from the timeline. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetIds": { "type": "array", "items": { "type": "string" }, "description": "Media asset ids to delete." }
+        },
+        "required": ["assetIds"]
+      }
+    },
+    {
+      "name": "delete_folder",
+      "description": "Deletes folders and everything inside them (subfolders and assets). Clips referencing deleted assets are removed. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folderIds": { "type": "array", "items": { "type": "string" }, "description": "Folder ids to delete." }
+        },
+        "required": ["folderIds"]
+      }
+    },
+    {
+      "name": "list_models",
+      "description": "Lists AI models with their capabilities. Always call before generate_video, generate_image, generate_audio, or upscale_media. Returns { models, loaded }.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["video", "image", "audio", "upscale"], "description": "Filter by type. Omit to list all." }
+        }
+      }
+    },
+    {
+      "name": "apply_effect",
+      "description": "Apply non-color effects (blur, sharpen, stylize, detail, key) to video/image clips. MERGES: each effect is added or updated by type; effects not mentioned are left in place. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clipIds": { "type": "array", "items": { "type": "string" }, "description": "Clip ids from get_timeline." },
+          "effects": {
+            "type": "array",
+            "description": "Effects to add or update.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": { "type": "string", "description": "Effect type id, e.g. stylize.glow." },
+                "params": { "type": "object", "description": "Param values keyed by name." },
+                "enabled": { "type": "boolean", "description": "Default true." }
+              },
+              "required": ["type"]
+            }
+          },
+          "remove": { "type": "array", "items": { "type": "string" }, "description": "Effect type ids to remove." }
+        },
+        "required": ["clipIds"]
+      }
+    },
+    {
+      "name": "apply_color",
+      "description": "Author/refine a color grade on video/image clips with named controls. MERGES with the clip's current grade. Supports exposure, contrast, saturation, vibrance, temperature, tint, highlights, shadows, blacks, whites, color wheels, curves, hue curves, and LUT.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clipIds": { "type": "array", "items": { "type": "string" }, "description": "Clip ids." },
+          "reset": { "type": "boolean", "description": "Start from neutral. Default false." },
+          "exposure": { "type": "number", "description": "-3 to 3 EV." },
+          "contrast": { "type": "number", "description": "0.5 to 1.5 (1 = neutral)." },
+          "saturation": { "type": "number", "description": "0 to 2 (1 = neutral)." },
+          "vibrance": { "type": "number", "description": "-1 to 1." },
+          "temperature": { "type": "number", "description": "2000 to 11000 K." },
+          "tint": { "type": "number", "description": "-100 to 100." },
+          "highlights": { "type": "number", "description": "-1 to 1." },
+          "shadows": { "type": "number", "description": "-1 to 1." },
+          "blacks": { "type": "number", "description": "-1 to 1." },
+          "whites": { "type": "number", "description": "-1 to 1." }
+        },
+        "required": ["clipIds"]
+      }
+    },
+    {
+      "name": "inspect_color",
+      "description": "Measure color scopes of a timeline clip's graded look or a raw media asset. Returns black/white points, clipping, levels, saturation, balance, and hue histogram.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "clipId": { "type": "string", "description": "Timeline clip to measure (graded look)." },
+          "mediaRef": { "type": "string", "description": "Media asset to measure (raw)." },
+          "atFrame": { "type": "integer", "description": "Optional project frame to sample." },
+          "reference": { "type": "string", "description": "Optional reference asset for comparison." }
+        }
+      }
+    },
+    {
+      "name": "set_project_settings",
+      "description": "Change the project's frame rate, resolution, or aspect ratio. Existing clips are re-fitted automatically. Undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fps": { "type": "integer", "description": "Frame rate (24, 25, 30, 48, 50, 60)." },
+          "width": { "type": "integer", "description": "Canvas width in pixels." },
+          "height": { "type": "integer", "description": "Canvas height in pixels." },
+          "aspectRatio": { "type": "string", "enum": ["16:9", "9:16", "1:1", "4:3", "2.4:1", "9:14"], "description": "Preset aspect ratio." },
+          "quality": { "type": "string", "enum": ["720p", "1080p", "2K", "4K"], "description": "Resolution quality preset." }
+        }
+      }
+    },
+    {
+      "name": "send_feedback",
+      "description": "Report an agent limitation or bug to the Palmier team. Use sparingly: at most once per distinct issue.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string", "enum": ["missing_capability", "wrong_result", "confusing_ux", "failure", "suggestion"] },
+          "summary": { "type": "string", "description": "One-line summary of the issue." },
+          "details": { "type": "string", "description": "Optional. What the user was trying to do." },
+          "severity": { "type": "string", "enum": ["low", "medium", "high"] }
+        },
+        "required": ["category", "summary"]
+      }
+    }
+  ]
+}

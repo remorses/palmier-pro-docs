@@ -1,0 +1,44 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: Installation
+description: Download and install Palmier Pro on macOS.
+---
+
+# Installation
+
+Palmier Pro requires **macOS 26 (Tahoe)** or later. No account is required to use the editor or MCP server.
+
+## Download
+
+Download the latest release from GitHub:
+
+<a href="https://github.com/palmier-io/palmier-pro/releases/latest/download/PalmierPro.dmg">
+  Download Palmier Pro for macOS
+</a>
+
+Or visit the [releases page](https://github.com/palmier-io/palmier-pro/releases) for all versions.
+
+## Install
+
+1. Open the downloaded `.dmg` file
+2. Drag **Palmier Pro** into your Applications folder
+3. On first launch, macOS Gatekeeper may block the app. Go to **System Settings → Privacy & Security** and click **Open Anyway**
+
+## Verify
+
+Once the app launches, it automatically starts an MCP server at `http://127.0.0.1:19789/mcp`. You can verify it's running:
+
+```bash
+curl http://127.0.0.1:19789/mcp
+```
+
+## What's included
+
+The editor and MCP server are **free to use**. AI generation (video, image, audio) requires a [paid plan](https://www.palmier.io/pricing) with credits.
+
+| Feature | Free | Pro ($29/mo) | Max ($69/mo) |
+|---|---|---|---|
+| Video editor | Yes | Yes | Yes |
+| MCP server | Yes | Yes | Yes |
+| AI generation | No | Credits included | More credits |
+| Export (MP4, XML) | Yes | Yes | Yes |

@@ -1,0 +1,60 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: MCP Workflows
+description: Common workflows for using Palmier Pro through MCP agents.
+---
+
+# MCP Workflows
+
+Practical patterns for working with Palmier Pro through an MCP-connected agent.
+
+## Session startup
+
+Always start a session by calling `get_timeline` to understand the current project state. This returns:
+
+- **Project settings**: fps, resolution, totalFrames
+- **Tracks**: list with types and order
+- **Clips**: all clips with frames, properties, and IDs
+- **`canGenerate`**: whether AI generation is available (requires sign-in and subscription)
+
+Then call `get_media` to see all available assets in the library.
+
+## Editing a rough cut
+
+1. `get_media` → find the clips you want
+2. `add_clips` → place them on the timeline at specific frames
+3. `set_clip_properties` → adjust trim, speed, opacity, transform
+4. `inspect_timeline` → verify the composited result at key frames
+
+## Removing filler words
+
+1. `get_transcript` → read the full timeline transcript with word indices
+2. Identify filler words ("um", "uh", "you know", "like") by their indices
+3. `remove_words` → pass all indices at once. Palmier cuts them, closes gaps, and keeps A/V in sync
+
+## Generating a video from scratch
+
+1. `generate_image` → create key frames or reference images
+2. `generate_video` → use the images as first/last frames
+3. `get_media` → check generation status until assets are ready
+4. `add_clips` → place on the timeline
+5. `generate_audio` → create a soundtrack or voiceover
+6. `add_clips` → place the audio
+
+## Color matching to a reference
+
+1. `import_media` → bring in a reference still
+2. `apply_color` → start with basic exposure/contrast
+3. `inspect_color` with `reference` → measure the gap between your clip and the reference
+4. Read the gap metrics and hints → adjust `apply_color` parameters
+5. Repeat until the grade matches
+
+## Multi-agent workflows
+
+Since Palmier Pro is just an MCP server, you can combine it with other MCP servers in a single agent session:
+
+- Pull sound effects from **Epidemic Sound MCP** and import to Palmier
+- Fetch stock footage from a **stock library MCP** and place on the timeline
+- Use a **research MCP** to find reference images, then generate matching clips
+
+The key is `import_media` with a URL: any HTTPS URL from another MCP server can be imported directly into the Palmier library.

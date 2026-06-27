@@ -1,0 +1,73 @@
+{
+  "$schema": "https://holocron.so/docs.json",
+  "name": "Palmier Pro",
+  "favicon": "/favicon.ico",
+  "colors": {
+    "primary": "#10b981"
+  },
+  "icons": { "library": "lucide" },
+  "navbar": {
+    "links": [
+      {
+        "type": "github",
+        "href": "https://github.com/palmier-io/palmier-pro"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Download",
+      "href": "https://github.com/palmier-io/palmier-pro/releases/latest/download/PalmierPro.dmg"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/palmier-io/palmier-pro",
+      "x": "https://x.com/Palmier_io",
+      "discord": "https://discord.com/invite/SMVW6pKYmg"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "icon": "rocket",
+            "pages": ["index", "installation", "quickstart"]
+          },
+          {
+            "group": "Features",
+            "icon": "sparkles",
+            "pages": ["timeline-editing", "ai-generation", "text-editing", "color-grading", "export"]
+          },
+          {
+            "group": "MCP Integration",
+            "icon": "plug",
+            "pages": ["mcp-setup", "mcp-workflows"]
+          }
+        ]
+      },
+      {
+        "tab": "MCP Tools",
+        "mcp": "mcp-tools.json"
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "GitHub",
+          "href": "https://github.com/palmier-io/palmier-pro",
+          "icon": "github",
+          "placement": "tabs"
+        },
+        {
+          "anchor": "Discord",
+          "href": "https://discord.com/invite/SMVW6pKYmg",
+          "icon": "message-circle",
+          "placement": "tabs"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,62 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: Export
+description: Export your Palmier Pro project as MP4, NLE XML, or a self-contained project package.
+---
+
+# Export
+
+Palmier Pro supports multiple export formats for different workflows.
+
+## Video export
+
+Render your timeline to a video file.
+
+| Codec | Best for |
+|---|---|
+| H.264 | Universal compatibility, small files |
+| H.265 | Better quality at same size, newer devices |
+| ProRes | Post-production, maximum quality |
+
+Resolution options: **720p**, **1080p**, **2K**, **4K**, or **Match Timeline** (default).
+
+Video export runs in the background. The app posts a system notification when it finishes.
+
+```json
+{
+  "mode": "video",
+  "codec": "H.264",
+  "resolution": "1080p",
+  "outputPath": "~/Downloads/my-video.mp4"
+}
+```
+
+## NLE XML export
+
+Export your timeline to another video editor:
+
+- **`xml`** (XMEML): for **Premiere Pro**
+- **`fcpxml`**: for **DaVinci Resolve** and **Final Cut Pro**
+
+FCPXML carries more data than XMEML: text, transforms, crop, opacity, and keyframes are included.
+
+```json
+{
+  "mode": "fcpxml",
+  "outputPath": "~/Downloads/my-project.fcpxml"
+}
+```
+
+## Palmier package
+
+Export a self-contained `.palmier` project file for sharing or backup:
+
+```json
+{
+  "mode": "palmier"
+}
+```
+
+## Output path
+
+If `outputPath` is omitted, a unique project-named file is written to `~/Downloads`. Existing files at `outputPath` are overwritten by default; pass `overwrite: false` to refuse.

@@ -1,0 +1,72 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: AI Generation
+description: Generate video, images, and audio with AI models in Palmier Pro.
+---
+
+# AI Generation
+
+Palmier Pro integrates with multiple AI models for generating video, images, and audio. All generation is **async**: you get a placeholder asset immediately, and the result appears in your media library when ready.
+
+<Note>
+Generation costs real money and is not undoable. Always call `list_models` first to check available models and their capabilities.
+</Note>
+
+## Video generation
+
+Generate video clips from text prompts with optional frame control.
+
+```json
+{
+  "prompt": "A wide aerial shot of a coastal city at sunset",
+  "model": "veo3.1-fast",
+  "duration": 5,
+  "aspectRatio": "16:9",
+  "resolution": "1080p"
+}
+```
+
+**Frame control**: lock the first and/or last frame of a generated clip by passing `startFrameMediaRef` and `endFrameMediaRef`. This gives you precise control over transitions.
+
+**Reference images**: pass `referenceImageMediaRefs` for style or subject consistency. Some models (Seedance, Kling) support multiple references; refer to them as `@Image1`, `@Element1` in your prompt.
+
+## Image generation
+
+```json
+{
+  "prompt": "A minimalist logo with a palm tree silhouette",
+  "model": "nano-banana-pro",
+  "aspectRatio": "1:1",
+  "resolution": "4K"
+}
+```
+
+## Audio generation
+
+Three modes depending on the model:
+
+- **Text-to-speech**: convert text to speech with a voice preset (ElevenLabs, Gemini TTS)
+- **Text-to-music**: generate music from a style/mood prompt (Lyria 3 Pro, MiniMax, ElevenLabs Music)
+- **Video-to-music**: score a video clip by passing a timeline range or media asset (Sonilo, Mirelo)
+
+```json
+{
+  "prompt": "Upbeat electronic music with a driving bassline",
+  "model": "lyria3-pro",
+  "instrumental": true
+}
+```
+
+## Upscaling
+
+Upscale any existing video or image asset to a higher resolution with `upscale_media`. Pick a model with `list_models` filtered to `type: "upscale"`.
+
+## Importing external media
+
+Bring assets from other MCP servers or local files into your project with `import_media`:
+
+- **URL**: HTTPS download (max 1 GB)
+- **Path**: local file or directory (directory imports recursively)
+- **Bytes**: base64-encoded inline data (max ~15 MB)
+
+Supported formats: video (mov, mp4, m4v), audio (mp3, wav, aac, m4a, aiff, flac), image (png, jpg, jpeg, tiff, heic).

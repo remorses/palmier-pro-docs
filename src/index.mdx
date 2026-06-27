@@ -1,0 +1,56 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: Palmier Pro
+description: The AI video editor for macOS. Generate, edit, and export — from your timeline or through MCP.
+---
+
+# Palmier Pro
+
+Palmier Pro is a **macOS video editor built for AI**. It combines a full-featured NLE timeline with AI generation (video, image, audio) and exposes everything through an **MCP server** so external agents like Claude, Cursor, and Codex can control the editor programmatically.
+
+The editor is free. Generation uses credits on paid plans.
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Download Palmier Pro for macOS and get set up in minutes.
+  </Card>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Your first project: import footage, generate media, and build an edit.
+  </Card>
+  <Card title="MCP Setup" icon="plug" href="/mcp-setup">
+    Connect Claude Code, Cursor, or Claude Desktop to control the editor.
+  </Card>
+  <Card title="MCP Tools Reference" icon="wrench" href="/mcp/get-timeline">
+    Full reference for all 39 MCP tools.
+  </Card>
+</CardGroup>
+
+## What you can do
+
+**As a video editor**: import footage, build edits on the timeline, generate images/video/audio with AI models, add captions, color grade, apply effects, and export to MP4 or NLE XML.
+
+**Through MCP**: an AI agent can do everything above programmatically. It sees your full project context (tracks, clips, transcript, media library) and can generate, trim, split, reorder, caption, color grade, and export without you touching the mouse.
+
+## Architecture
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                        Palmier Pro (macOS)                        │
+│                                                                  │
+│  ┌──────────────┐   ┌──────────────┐   ┌──────────────────────┐  │
+│  │   Timeline    │   │  Media Panel  │   │   AI Generation      │  │
+│  │   Editor      │   │  & Library    │   │   (Video/Image/Audio)│  │
+│  └──────┬───────┘   └──────┬───────┘   └──────────┬───────────┘  │
+│         │                  │                       │              │
+│         └──────────────────┼───────────────────────┘              │
+│                            │                                      │
+│                    ┌───────▼────────┐                              │
+│                    │   MCP Server   │                              │
+│                    │  :19789/mcp    │                              │
+│                    └───────┬────────┘                              │
+└────────────────────────────┼─────────────────────────────────────┘
+                             │ HTTP
+              ┌──────────────┼──────────────┐
+              ▼              ▼              ▼
+        Claude Code      Cursor        Claude Desktop
+```

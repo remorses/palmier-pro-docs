@@ -1,0 +1,63 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: MCP Setup
+description: Connect Claude Code, Cursor, or Claude Desktop to Palmier Pro via MCP.
+---
+
+# MCP Setup
+
+When Palmier Pro is open, it exposes an MCP server at `http://127.0.0.1:19789/mcp` via HTTP. Any MCP-compatible client can connect to control the editor.
+
+## Claude Code
+
+```bash
+claude mcp add --transport http palmier-pro http:https://127.0.0.1:19789/mcp
+```
+
+## Codex
+
+```bash
+codex mcp add palmier-pro --url http:https://127.0.0.1:19789/mcp
+```
+
+## Cursor
+
+The easiest way: open **Help → MCP Instructions → Install in Cursor** in the app.
+
+Or add manually to `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "palmier-pro": {
+      "type": "http",
+      "url": "http:https://127.0.0.1:19789/mcp"
+    }
+  }
+}
+```
+
+## Claude Desktop
+
+Open **Help → MCP Instructions → Install in Claude Desktop** in the app. This runs an automated setup using the bundled [mcpb](https://github.com/modelcontextprotocol/mcpb) tool.
+
+## Verify the connection
+
+Once connected, ask your agent to call `get_timeline`. If it returns project settings and track/clip data, the MCP bridge is active.
+
+<Note>
+The MCP server is only available while Palmier Pro is running. If you close the app, the server stops.
+</Note>
+
+## What the agent can do
+
+Through MCP, the agent has full control over:
+
+- **Timeline**: read project state, add/remove/move/split clips, set properties, animate with keyframes
+- **Media library**: list, import, organize, rename, delete assets and folders
+- **Transcription**: get word-level transcripts, remove words by index (Descript-style editing)
+- **AI generation**: generate video, images, audio, and upscale media
+- **Color grading**: full grading pipeline with wheels, curves, hue targeting, and LUT support
+- **Effects**: blur, sharpen, stylize, detail, and keying effects
+- **Export**: render to MP4 (H.264/H.265/ProRes), NLE XML, FCPXML, or Palmier package
+- **Search**: semantic visual search and spoken-word search across the library

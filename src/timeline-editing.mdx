@@ -1,0 +1,55 @@
+---
+"$schema": https://holocron.so/frontmatter.json
+title: Timeline Editing
+description: Work with tracks, clips, keyframes, and transforms on the Palmier Pro timeline.
+---
+
+# Timeline Editing
+
+The Palmier Pro timeline is a standard NLE with tracks, clips, and a playhead. Every editing operation is **undoable** and available both in the UI and through MCP tools.
+
+## Tracks and clips
+
+Tracks are layers. Clips on the **same track** are sequential; clips on **different tracks** layer on top of each other. Video and image clips go on video tracks, audio clips go on audio tracks.
+
+When you place a video clip with audio on a video track, a **linked audio clip** is automatically created on an audio track. Edits to one (trimming, splitting, moving) propagate to the linked partner.
+
+## Placing clips
+
+Two modes for adding clips:
+
+- **`add_clips`**: overwrites whatever is at the landing position. Clips in the way are trimmed, split, or removed.
+- **`insert_clips`**: ripple-inserts at a point. Everything after the insertion shifts right. Nothing is lost.
+
+## Clip properties
+
+Every clip has these adjustable properties:
+
+| Property | Range | Description |
+|---|---|---|
+| `durationFrames` | ≥ 1 | Length on the timeline |
+| `trimStartFrame` | ≥ 0 | Source offset from start |
+| `trimEndFrame` | ≥ 0 | Source offset from end |
+| `speed` | > 0 | Playback multiplier (2.0 = double speed) |
+| `volume` | 0–1 | Audio level |
+| `opacity` | 0–1 | Visual transparency |
+| `transform` | 0–1 coords | Position, size, flip |
+
+Text clips additionally support `content`, `fontName`, `fontSize`, `color`, and `alignment`.
+
+## Keyframes
+
+Animate any property over time with `set_keyframes`. Keyframe frames are **clip-relative** (0 = first frame of the clip). Supported properties:
+
+- **volume** and **opacity**: `[frame, value]`
+- **rotation**: `[frame, degrees]`
+- **position**: `[frame, topLeftX, topLeftY]` (0–1 normalized)
+- **scale**: `[frame, width, height]` (0–1 normalized)
+- **crop**: `[frame, top, right, bottom, left]` (0–1 insets)
+
+Interpolation modes: `linear`, `hold`, `smooth` (default).
+
+## Splitting and ripple delete
+
+- **`split_clips`**: insert a boundary at a project frame. Creates two clips from one, no media removed.
+- **`ripple_delete_ranges`**: cut frame ranges and close the gaps. The fast path for removing dead air or filler words.
